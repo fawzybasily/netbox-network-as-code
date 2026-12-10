@@ -1,0 +1,22 @@
+# secrets
+.env
+*.auto.tfvars
+secrets.tfvars
+
+# OpenTofu
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# generated output
+out/
+drift-report.md

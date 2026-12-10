@@ -1,0 +1,19 @@
+{
+  "_comment": "Starting state for the mock NAC API with deliberate drift: press-s-01 sits in the wrong group, lbl-n-01 is missing, one endpoint was added by hand and is unknown to NetBox, group acme-office is missing.",
+  "groups": [
+    {"name": "acme-ot",         "description": "managed-by: netbox-reconciler"},
+    {"name": "acme-production", "description": "managed-by: netbox-reconciler"},
+    {"name": "acme-legacy",     "description": "created by hand"}
+  ],
+  "endpoints": [
+    {"mac": "00:00:5E:00:53:01", "name": "plc-n-01",   "group": "acme-ot",         "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:02", "name": "plc-n-02",   "group": "acme-ot",         "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:03", "name": "hmi-n-01",   "group": "acme-ot",         "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:04", "name": "press-n-01", "group": "acme-production", "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:11", "name": "plc-s-01",   "group": "acme-ot",         "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:12", "name": "hmi-s-01",   "group": "acme-ot",         "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:13", "name": "press-s-01", "group": "acme-legacy",     "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:14", "name": "scan-s-01",  "group": "acme-production", "description": "managed-by: netbox-reconciler"},
+    {"mac": "00:00:5E:00:53:99", "name": "unknown-laptop", "group": "acme-production", "description": "added by hand"}
+  ]
+}

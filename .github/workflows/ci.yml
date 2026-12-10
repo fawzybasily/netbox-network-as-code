@@ -1,0 +1,41 @@
+# Runs on every push and pull request, no secrets needed:
+#   tests      reconciler + mock NAC API (pytest)
+#   tofu       fmt -check + init + validate (no NetBox connection required)
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: install
+        run: |
+          pip install -r reconciler/requirements.txt -r mock-nac-api/requirements.txt
+          pip install pytest httpx
+      - name: reconciler tests
+        working-directory: reconciler
+        run: python -m pytest -q
+      - name: mock NAC API tests
+        working-directory: mock-nac-api
+        run: python -m pytest -q
+
+  tofu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with: {tofu_wrapper: false}
+      - run: tofu -chdir=tofu fmt -check -recursive
+      - run: tofu -chdir=tofu init -input=false -backend=false
+      - run: tofu -chdir=tofu validate

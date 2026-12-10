@@ -1,0 +1,33 @@
+# Zones as code (fictional "Acme Plastics GmbH").
+#
+# This file changes rarely and every change goes through a pull request.
+# It is read by:
+#   - tofu/main.tf                      (creates the objects in NetBox)
+#   - scripts/load_sample_data.py       (bootstrap without OpenTofu, same slugs)
+#   - reconciler (--source file)        (offline mode for tests and CI)
+#
+# Devices are NOT here. They are data and live in NetBox (see sample-data/devices.yaml).
+
+sites:
+  - {slug: site-north, name: site-north, index: 1, timezone: Europe/Berlin, description: "Main plant"}
+  - {slug: site-south, name: site-south, index: 2, timezone: Europe/Berlin, description: "Second plant"}
+
+# One VLAN ID per zone, reused at every site. Each site has its own VLAN group,
+# so the same VID may exist at both sites without clashing in NetBox.
+zones:
+  office:     {vid: 110, dhcp: true,  color: "2196f3", description: "Office clients and printers"}
+  production: {vid: 120, dhcp: true,  color: "ff9800", description: "Shop-floor IT: label printers, scanners, machine PCs"}
+  ot:         {vid: 210, dhcp: true,  color: "e53935", description: "Controllers (PLC) and operator panels (HMI)"}
+  mgmt:       {vid: 310, dhcp: false, color: "7e57c2", description: "Network and server management, static only"}
+  guest:      {vid: 610, dhcp: true,  color: "9e9e9e", description: "Internet only"}
+
+# Address plan inside 10.50.0.0/16:  10.50.<site-block + zone>.0/24
+prefixes:
+  site-north: {office: 10.50.11.0/24,  production: 10.50.12.0/24,  ot: 10.50.21.0/24,  mgmt: 10.50.31.0/24,  guest: 10.50.61.0/24}
+  site-south: {office: 10.50.111.0/24, production: 10.50.112.0/24, ot: 10.50.121.0/24, mgmt: 10.50.131.0/24, guest: 10.50.161.0/24}
+
+# Conventions used by the reconciler when it renders DHCP config
+conventions:
+  gateway_host: 1          # .1 is the default gateway
+  dhcp_pool: [100, 199]    # dynamic pool; reservations must be outside of it
+  dns_domain: acme.example

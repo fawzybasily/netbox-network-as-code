@@ -1,0 +1,71 @@
+# Plan on pull request, apply on merge to main - against a REAL NetBox.
+# Off by default: set the repository variable NETBOX_LIVE=true plus the secrets
+# NETBOX_SERVER_URL, NETBOX_READ_TOKEN, NETBOX_WRITE_TOKEN to switch it on.
+# Formatting and validation run without secrets in ci.yml.
+
+name: tofu
+
+on:
+  pull_request:
+    paths: ["tofu/**", ".github/workflows/tofu.yml"]
+  push:
+    branches: [main]
+    paths: ["tofu/**"]
+
+permissions:
+  contents: read
+  pull-requests: write   # to post the plan as a PR comment
+
+concurrency:
+  group: tofu-${{ github.ref }}
+  cancel-in-progress: false   # never cancel a running apply
+
+env:
+  TOFU_DIR: tofu
+  NETBOX_SERVER_URL: ${{ secrets.NETBOX_SERVER_URL }}
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request' && vars.NETBOX_LIVE == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NETBOX_API_TOKEN: ${{ secrets.NETBOX_READ_TOKEN }}   # plan only needs read access
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with: {tofu_wrapper: false}
+
+      - name: fmt
+        run: tofu -chdir=$TOFU_DIR fmt -check -recursive
+      - name: init
+        run: tofu -chdir=$TOFU_DIR init -input=false
+      - name: validate
+        run: tofu -chdir=$TOFU_DIR validate
+      - name: plan
+        id: plan
+        run: |
+          set -o pipefail
+          tofu -chdir=$TOFU_DIR plan -input=false -no-color | tee plan.txt
+
+      - name: comment plan on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('plan.txt', 'utf8');
+            const body = '### OpenTofu plan\n```\n' + plan.slice(-60000) + '\n```';
+            await github.rest.issues.createComment({
+              ...context.repo, issue_number: context.issue.number, body });
+
+  apply:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.NETBOX_LIVE == 'true'
+    runs-on: ubuntu-latest
+    environment: netbox-production   # protected environment: required reviewer = second approval
+    env:
+      NETBOX_API_TOKEN: ${{ secrets.NETBOX_WRITE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with: {tofu_wrapper: false}
+      - run: tofu -chdir=$TOFU_DIR init -input=false
+      - run: tofu -chdir=$TOFU_DIR apply -input=false -auto-approve

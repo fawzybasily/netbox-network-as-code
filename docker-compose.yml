@@ -1,0 +1,97 @@
+# Local lab: NetBox (images from netbox-community/netbox-docker) + mock NAC API.
+#
+#   cp .env.example .env        # placeholders only, local use
+#   docker compose up -d        # NetBox needs 1-3 minutes on first start
+#
+# NetBox UI:      http://localhost:8000   (user/password from .env)
+# Mock NAC API:   http://localhost:8080/docs
+#
+# The layout follows netbox-docker (netbox + worker + postgres + 2x valkey) but is
+# trimmed to one file. For anything beyond a lab, use the upstream repository.
+
+x-netbox: &netbox
+  image: docker.io/netboxcommunity/netbox:${NETBOX_VERSION:-v4.2}
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    redis-cache: {condition: service_healthy}
+  environment:
+    DB_HOST: postgres
+    DB_NAME: netbox
+    DB_USER: netbox
+    DB_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-CHANGE_ME}
+    REDIS_DATABASE: 0
+    REDIS_CACHE_HOST: redis-cache
+    REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-CHANGE_ME}
+    REDIS_CACHE_DATABASE: 1
+    SECRET_KEY: ${NETBOX_SECRET_KEY:?set NETBOX_SECRET_KEY in .env}
+    SKIP_SUPERUSER: "false"
+    SUPERUSER_NAME: ${NETBOX_ADMIN_USER:-admin}
+    SUPERUSER_EMAIL: admin@acme.example
+    SUPERUSER_PASSWORD: ${NETBOX_ADMIN_PASSWORD:-CHANGE_ME}
+    SUPERUSER_API_TOKEN: ${NETBOX_TOKEN:?set NETBOX_TOKEN in .env}
+    METRICS_ENABLED: "false"
+  volumes:
+    - netbox-media:/opt/netbox/netbox/media
+
+services:
+  netbox:
+    <<: *netbox
+    ports: ["127.0.0.1:8000:8080"]
+    healthcheck:
+      test: curl -f http://localhost:8080/login/ || exit 1
+      start_period: 120s
+      interval: 15s
+      timeout: 3s
+
+  netbox-worker:
+    <<: *netbox
+    command: ["/opt/netbox/venv/bin/python", "/opt/netbox/netbox/manage.py", "rqworker"]
+    depends_on:
+      netbox: {condition: service_healthy}
+    healthcheck:
+      test: ps -aux | grep -v grep | grep -q rqworker || exit 1
+      interval: 15s
+
+  postgres:
+    image: docker.io/postgres:16-alpine
+    environment:
+      POSTGRES_DB: netbox
+      POSTGRES_USER: netbox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+    volumes: [netbox-postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -q -t 2 -d netbox -U netbox
+      interval: 10s
+
+  redis:
+    image: docker.io/valkey/valkey:8-alpine
+    command: ["sh", "-c", "valkey-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment: {REDIS_PASSWORD: "${REDIS_PASSWORD:-CHANGE_ME}"}
+    volumes: [netbox-redis:/data]
+    healthcheck:
+      test: '[ "$$(valkey-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping)" = "PONG" ]'
+      interval: 10s
+
+  redis-cache:
+    image: docker.io/valkey/valkey:8-alpine
+    command: ["sh", "-c", "valkey-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment: {REDIS_PASSWORD: "${REDIS_CACHE_PASSWORD:-CHANGE_ME}"}
+    healthcheck:
+      test: '[ "$$(valkey-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping)" = "PONG" ]'
+      interval: 10s
+
+  mock-nac:
+    build: ./mock-nac-api
+    environment:
+      NAC_API_KEY: ${NAC_API_KEY:-CHANGE_ME}
+      NAC_SEED_FILE: /seed/nac-seed-drifted.json
+    volumes: ["./sample-data:/seed:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+
+volumes:
+  netbox-media:
+  netbox-postgres:
+  netbox-redis:

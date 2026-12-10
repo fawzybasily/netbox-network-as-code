@@ -1,0 +1,71 @@
+# Weekly drift check: desired state (NetBox) vs. actual state (NAC).
+# On drift it opens an issue labelled "drift", or comments on the open one.
+#
+# Demo mode (default): the mock NAC runs as a container seeded with a drifted state,
+# and the desired state comes from the YAML files, so the workflow runs anywhere.
+# Real mode: set repository variable DRIFT_MODE=live and secrets NETBOX_URL,
+# NETBOX_READ_TOKEN, NAC_URL, NAC_API_KEY (read-only accounts are enough).
+
+name: drift
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"     # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r reconciler/requirements.txt
+
+      - name: start mock NAC (demo mode)
+        if: vars.DRIFT_MODE != 'live'
+        run: |
+          docker build -t mock-nac ./mock-nac-api
+          docker run -d --name mock-nac -p 8080:8080 \
+            -e NAC_API_KEY=ci-only -e NAC_SEED_FILE=/seed/nac-seed-drifted.json \
+            -v "$PWD/sample-data:/seed:ro" mock-nac
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/healthz && break; sleep 1; done
+
+      - name: run drift check
+        id: drift
+        working-directory: reconciler
+        env:
+          LIVE: ${{ vars.DRIFT_MODE == 'live' }}
+          NETBOX_URL: ${{ secrets.NETBOX_URL }}
+          NETBOX_TOKEN: ${{ secrets.NETBOX_READ_TOKEN }}
+          NAC_URL: ${{ vars.DRIFT_MODE == 'live' && secrets.NAC_URL || 'http://localhost:8080' }}
+          NAC_API_KEY: ${{ vars.DRIFT_MODE == 'live' && secrets.NAC_API_KEY || 'ci-only' }}
+        run: |
+          source=file; [ "$LIVE" = "true" ] && source=netbox
+          set +e
+          python -m reconciler --source "$source" drift --report ../drift-report.md
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" -le 2 ]   # 0 = clean, 2 = drift, anything else fails the job
+
+      - name: open or update drift issue
+        if: steps.drift.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create drift --color B60205 --description "NetBox and targets differ" 2>/dev/null || true
+          open=$(gh issue list --label drift --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file drift-report.md
+          else
+            gh issue create --title "Drift: NAC / DHCP differ from NetBox" --label drift --body-file drift-report.md
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: drift-report, path: drift-report.md, if-no-files-found: ignore}

@@ -1,0 +1,44 @@
+# Devices as data (fictional). In real life these live in NetBox and are edited there;
+# this file only seeds the demo instance and feeds the offline mode of the reconciler.
+#
+# MAC addresses use the IANA documentation range 00:00:5E:00:53:xx (RFC 7042).
+#
+# addressing:  static            -> configured on the device, nothing to render
+#              dhcp_reservation  -> reconciler renders a Kea reservation
+# A role with nac: true gets a NAC endpoint group (default: acme-<zone>).
+
+roles:
+  firewall:      {nac: false}
+  switch:        {nac: false}
+  access-point:  {nac: false}
+  server:        {nac: false}
+  plc:           {nac: true}
+  hmi:           {nac: true}
+  machine:       {nac: true}
+  label-printer: {nac: true}
+  printer:       {nac: true}
+  scanner:       {nac: true}
+
+devices:
+  # ---- site-north ------------------------------------------------------------
+  - {name: edge-n-01,    site: site-north, role: firewall,      zone: mgmt,       ip: 10.50.31.2,   addressing: static}
+  - {name: sw-n-core-01, site: site-north, role: switch,        zone: mgmt,       ip: 10.50.31.10,  addressing: static}
+  - {name: sw-n-acc-01,  site: site-north, role: switch,        zone: mgmt,       ip: 10.50.31.11,  addressing: static}
+  - {name: ap-n-01,      site: site-north, role: access-point,  zone: mgmt,       ip: 10.50.31.20,  addressing: static}
+  - {name: nb-01,        site: site-north, role: server,        zone: mgmt,       ip: 10.50.31.50,  addressing: static}
+  - {name: k8s-dev-cp1,  site: site-north, role: server,        zone: mgmt,       ip: 10.50.31.51,  addressing: static}
+  - {name: plc-n-01,     site: site-north, role: plc,           zone: ot,         ip: 10.50.21.20,  addressing: dhcp_reservation, mac: "00:00:5E:00:53:01"}
+  - {name: plc-n-02,     site: site-north, role: plc,           zone: ot,         ip: 10.50.21.21,  addressing: dhcp_reservation, mac: "00:00:5E:00:53:02"}
+  - {name: hmi-n-01,     site: site-north, role: hmi,           zone: ot,         ip: 10.50.21.30,  addressing: dhcp_reservation, mac: "00:00:5E:00:53:03"}
+  - {name: press-n-01,   site: site-north, role: machine,       zone: production, ip: 10.50.12.20,  addressing: dhcp_reservation, mac: "00:00:5E:00:53:04"}
+  - {name: lbl-n-01,     site: site-north, role: label-printer, zone: production, ip: 10.50.12.21,  addressing: dhcp_reservation, mac: "00:00:5E:00:53:05"}
+  - {name: prt-n-01,     site: site-north, role: printer,       zone: office,     ip: 10.50.11.20,  addressing: dhcp_reservation, mac: "00:00:5E:00:53:06"}
+  # ---- site-south ------------------------------------------------------------
+  - {name: edge-s-01,    site: site-south, role: firewall,      zone: mgmt,       ip: 10.50.131.2,  addressing: static}
+  - {name: sw-s-core-01, site: site-south, role: switch,        zone: mgmt,       ip: 10.50.131.10, addressing: static}
+  - {name: ap-s-01,      site: site-south, role: access-point,  zone: mgmt,       ip: 10.50.131.20, addressing: static}
+  - {name: plc-s-01,     site: site-south, role: plc,           zone: ot,         ip: 10.50.121.20, addressing: dhcp_reservation, mac: "00:00:5E:00:53:11"}
+  - {name: hmi-s-01,     site: site-south, role: hmi,           zone: ot,         ip: 10.50.121.30, addressing: static,           mac: "00:00:5E:00:53:12"}
+  - {name: press-s-01,   site: site-south, role: machine,       zone: production, ip: 10.50.112.20, addressing: dhcp_reservation, mac: "00:00:5E:00:53:13"}
+  - {name: scan-s-01,    site: site-south, role: scanner,       zone: production, ip: 10.50.112.21, addressing: dhcp_reservation, mac: "00:00:5E:00:53:14"}
+  - {name: prt-s-01,     site: site-south, role: printer,       zone: office,     ip: 10.50.111.20, addressing: dhcp_reservation, mac: "00:00:5E:00:53:15"}
